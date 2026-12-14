@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { McpServerInfo, MCP_SERVER_NAME } from "./mcpTypes";
 import { mcpLog } from "./mcpLogger";
+import { syncClientConfigs } from "./clientSync";
 
 /** Name of the entry written in `mcpServers` of the Kiro configuration. */
 export const KIRO_MCP_ENTRY_NAME: string = "totvs-mcp";
@@ -12,6 +13,10 @@ export const KIRO_MCP_ENTRY_NAME: string = "totvs-mcp";
  */
 export function isKiro(): boolean {
 	return vscode.env.appName.toLowerCase().includes("kiro");
+}
+
+export function usesWorkspaceMcpConfig(): boolean {
+	return isKiro() || vscode.env.appName.toLowerCase().includes("insiders");
 }
 
 function configUri(): vscode.Uri | undefined {
@@ -151,7 +156,7 @@ export async function writeKiroMcpEntry(info: McpServerInfo): Promise<void> {
 	const decision: AutoApproveDecision | undefined = state?.get<AutoApproveDecision>(AUTO_APPROVE_KEY);
 	await writeEntry(uri, info, decision === "all");
 
-	if (decision === undefined) {
+	if (decision === undefined && isKiro()) {
 		void askAutoApprove();
 	}
 }
@@ -174,6 +179,9 @@ async function writeEntry(uri: vscode.Uri, info: McpServerInfo, autoApproveAll: 
 		next.mcpServers = servers;
 
 		await writeConfig(uri, next);
+		if (!isKiro()) {
+			await syncClientConfigs(info);
+		}
 		mcpLog.lifecycle(`Kiro: '${KIRO_MCP_ENTRY_NAME}' entry written in ${uri.fsPath} (${MCP_SERVER_NAME}). The file has the access token: do not commit it`);
 	} catch (e) {
 		mcpLog.error(`Kiro: could not update ${uri.fsPath}: ${e instanceof Error ? e.message : String(e)}`);

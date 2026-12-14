@@ -14,7 +14,7 @@ import {
 import { registerTools } from "./tools";
 import { registerResources } from "./resources";
 import { registerPrompts } from "./prompts";
-import { isKiro, removeKiroMcpEntry, writeKiroMcpEntry } from "./kiroMcpConfig";
+import { usesWorkspaceMcpConfig, removeKiroMcpEntry, writeKiroMcpEntry } from "./kiroMcpConfig";
 import { describeRpcBody, describeRpcFriendly, instrumentServer, mcpLog } from "./mcpLogger";
 
 /** Cria uma instância de McpServer com todas as capacidades registradas. */
@@ -59,6 +59,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 export class TdsMcpServer implements vscode.Disposable {
 	private httpServer: http.Server | undefined;
 	private info: McpServerInfo | undefined;
+	private starting: Promise<McpServerInfo> | undefined;
 
 	get serverInfo(): McpServerInfo | undefined {
 		return this.info;
@@ -75,6 +76,16 @@ export class TdsMcpServer implements vscode.Disposable {
 			mcpLog.debug("TdsMcpServer.start: already running", this.info.url);
 			return this.info;
 		}
+		if (this.starting) return this.starting;
+		this.starting = this.startServer(port);
+		try {
+			return await this.starting;
+		} finally {
+			this.starting = undefined;
+		}
+	}
+
+	private async startServer(port: number): Promise<McpServerInfo> {
 		mcpLog.lifecycle("Starting the MCP server...");
 		mcpLog.debug("TdsMcpServer.start", { port });
 		const startedAt = Date.now();
@@ -119,20 +130,23 @@ export class TdsMcpServer implements vscode.Disposable {
 		void vscode.window.showInformationMessage(vscode.l10n.t("TOTVS MCP started at {0}", this.info.url));
 
 		// Kiro reads the servers from .kiro/settings/mcp.json: keep it with the current URL/token.
-		if (isKiro()) {
+		if (usesWorkspaceMcpConfig()) {
 			await writeKiroMcpEntry(this.info);
 		}
 		return this.info;
 	}
 
 	async stop(): Promise<void> {
+		if (this.starting) {
+			try { await this.starting; } catch { return; }
+		}
 		mcpLog.lifecycle("Stopping the MCP server...");
 		mcpLog.debug("TdsMcpServer.stop");
 		const httpServer = this.httpServer;
 		this.httpServer = undefined;
 		this.info = undefined;
 
-		if (httpServer && isKiro()) {
+		if (httpServer && usesWorkspaceMcpConfig()) {
 			await removeKiroMcpEntry();
 		}
 

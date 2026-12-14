@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { TdsMcpServer } from "./mcpServer";
 import { MCP_SERVER_NAME, mcpServerVersion } from "./mcpTypes";
-import { isKiro, removeKiroMcpEntry, resetKiroMcpState, setKiroMcpState, writeKiroMcpEntry } from "./kiroMcpConfig";
+import { isKiro, usesWorkspaceMcpConfig, removeKiroMcpEntry, resetKiroMcpState, setKiroMcpState, writeKiroMcpEntry } from "./kiroMcpConfig";
 import { getLogFilePath, getLogLevel, mcpLog } from "./mcpLogger";
 
 export { TdsMcpServer } from "./mcpServer";
@@ -110,7 +110,7 @@ export function registerMcpServer(context: vscode.ExtensionContext): vscode.Disp
 	// Kiro does not query the provider (it reads .kiro/settings/mcp.json): start the server
 	// at once, so the entry (URL and token) is written to the file.
 	const startForKiro = (): void => {
-		if (isKiro() && isEnabled()) {
+		if (usesWorkspaceMcpConfig() && isEnabled()) {
 			server.start().catch((e) => mcpLog.error(`Could not start the MCP server: ${errorText(e)}`));
 		}
 	};
